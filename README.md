@@ -131,6 +131,21 @@ python diamond_heatmap_unified.py \
 
 ---
 
+### Alignment Filtering Parameters
+
+- `-e`, `--evalue` *(float, default: `1e-6`)*: Maximum E-value threshold for DIAMOND `blastp` alignments.
+- `-c`, `--min_coverage` *(float, default: `50.0`)*: Minimum query alignment coverage percentage (`0`–`100`) required for DIAMOND alignments.
+
+#### Example with custom thresholds
+```bash
+python diamond_heatmap_unified.py \
+  --folder_a ./genomes \
+  --output final_heatmap.png \
+  --evalue 1e-6 \
+  --min_coverage 50
+```
+---
+
 ## 🔄 Workflow Pipeline
 
 ```

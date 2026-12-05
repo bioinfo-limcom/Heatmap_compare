@@ -24,7 +24,10 @@ python diamond_heatmap_unified.py --folder_a ./genomes --output final_heatmap.pn
 # 2. Two folders (Folder A vs Folder B):
 python diamond_heatmap_unified.py --folder_a ./genomes_A --folder_b ./genomes_B --output final_heatmap.png --diamond_path "C:/path/to/diamond.exe"
 
-# 3. Force re-run (ignoring cached matrices):
+# 3. Custom e-value and minimum query coverage (%) thresholds:
+python diamond_heatmap_unified.py --folder_a ./genomes --output final_heatmap.png --evalue 1e-10 --min_coverage 70
+
+# 4. Force re-run (ignoring cached matrices):
 python diamond_heatmap_unified.py --folder_a ./genomes --output final_heatmap.png --rerun
 """
 
@@ -114,7 +117,7 @@ def strip_ext(filename):
             break
     return base
 
-def run_analysis(folder_a, folder_b, output_img, diamond_path=None, rerun=False):
+def run_analysis(folder_a, folder_b, output_img, diamond_path=None, rerun=False, evalue=1e-6, min_coverage=50.0):
     diamond_bin = check_dependencies(diamond_path)
     if not diamond_bin: sys.exit(1)
 
@@ -140,6 +143,7 @@ def run_analysis(folder_a, folder_b, output_img, diamond_path=None, rerun=False)
         print(f"Found {len(files_a)} files in input folder.")
 
     print(f"Alignment Method: DIAMOND (6-frame translation)")
+    print(f"Thresholds: E-value <= {evalue}, Min Query Coverage >= {min_coverage}%")
 
     names_a = [strip_ext(f) for f in files_a] # columns
     names_b = [strip_ext(f) for f in files_b] # rows
@@ -210,7 +214,16 @@ def run_analysis(folder_a, folder_b, output_img, diamond_path=None, rerun=False)
 
                     print(f"  [DEBUG] Aligning {clean_name_a} vs {clean_name_b}...")
                     
-                    cmd = [diamond_bin, "blastp", "--query", path_a, "--db", db_path, "--outfmt", "6", "qseqid", "pident", "--max-target-seqs", "1", "--quiet"]
+                    cmd = [
+                        diamond_bin, "blastp",
+                        "--query", path_a,
+                        "--db", db_path,
+                        "--evalue", str(evalue),
+                        "--query-cover", str(min_coverage),
+                        "--outfmt", "6", "qseqid", "pident",
+                        "--max-target-seqs", "1",
+                        "--quiet"
+                    ]
                     result = subprocess.run(cmd, capture_output=True, text=True)
                     
                     if result.returncode != 0 or not result.stdout.strip():
@@ -361,18 +374,28 @@ Examples:
   # Single folder (All-vs-All):
   python %(prog)s --folder_a ./genomes --output final_heatmap.png
   
-  # Two folders (Folder A vs Folder B):
-  python %(prog)s --folder_a ./genomes_A --folder_b ./genomes_B --output final_heatmap.png
+  # Two folders (Folder A vs Folder B) with custom thresholds:
+  python %(prog)s --folder_a ./genomes_A --folder_b ./genomes_B --output final_heatmap.png --evalue 1e-10 --min_coverage 70
         """
     )
     parser.add_argument("-a", "--folder_a", required=True, help="Path to first folder of FASTA files (or single folder for all-vs-all)")
     parser.add_argument("-b", "--folder_b", help="Path to second folder of FASTA files (optional)", default=None)
     parser.add_argument("-o", "--output", required=True, help="Output path for heatmap image (e.g. final_heatmap.png)")
+    parser.add_argument("-e", "--evalue", type=float, default=1e-6, help="Maximum e-value threshold for DIAMOND alignments (default: 1e-6)")
+    parser.add_argument("-c", "--min_coverage", type=float, default=50.0, help="Minimum query coverage percentage (0-100) for DIAMOND alignments (default: 50.0)")
     parser.add_argument("--diamond_path", help="Path to DIAMOND executable", default=None)
     parser.add_argument("--rerun", action="store_true", help="Force re-run (ignore cached matrices)")
     
     args = parser.parse_args()
     
+    if args.evalue < 0:
+        print(f"Error: --evalue must be >= 0 (got {args.evalue}).")
+        sys.exit(1)
+
+    if not (0.0 <= args.min_coverage <= 100.0):
+        print(f"Error: --min_coverage must be between 0 and 100 (got {args.min_coverage}).")
+        sys.exit(1)
+
     if not os.path.exists(args.folder_a):
         print(f"Error: Folder A '{args.folder_a}' does not exist.")
         sys.exit(1)
@@ -381,4 +404,4 @@ Examples:
         print(f"Error: Folder B '{args.folder_b}' does not exist.")
         sys.exit(1)
         
-    run_analysis(args.folder_a, args.folder_b, args.output, args.diamond_path, args.rerun)
+    run_analysis(args.folder_a, args.folder_b, args.output, args.diamond_path, args.rerun, args.evalue, args.min_coverage)
